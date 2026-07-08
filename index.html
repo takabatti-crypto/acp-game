@@ -1,0 +1,871 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>救急外来の決断 - ACP Training Edition</title>
+    <style>
+        body {
+            background-color: #111;
+            color: #eee;
+            font-family: "Yu Gothic", "Meiryo", sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            height: 100dvh;
+            margin: 0;
+            overflow: hidden;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        #game-wrapper {
+            position: relative;
+            width: 800px;
+            height: 600px;
+            box-shadow: 0 0 40px rgba(0,0,0,0.8);
+            background: #000;
+            transform-origin: center center;
+            flex: 0 0 auto;
+        }
+
+        /* 縦持ちスマホ用：横向き推奨オーバーレイ */
+        #rotate-hint {
+            position: fixed; inset: 0; z-index: 200;
+            background: #0a0a0d; color: #eceff1;
+            display: none; flex-direction: column;
+            justify-content: center; align-items: center;
+            text-align: center; padding: 24px; gap: 18px;
+            font-size: 19px; line-height: 1.6;
+        }
+        #rotate-hint .icon { font-size: 54px; animation: rot 2s ease-in-out infinite; }
+        #rotate-hint .sub { font-size: 14px; color: #90a4ae; }
+        @keyframes rot { 0%,60%,100%{transform:rotate(0);} 30%{transform:rotate(90deg);} }
+
+        canvas { display: block; width: 100%; height: 100%; }
+
+        #ui-layer {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none;
+            display: flex; flex-direction: column; justify-content: flex-end;
+        }
+
+        #message-window {
+            background: rgba(0, 0, 0, 0.88);
+            border-top: 2px solid #555;
+            min-height: 190px;
+            max-height: 260px;
+            padding: 12px 28px 14px;
+            box-sizing: border-box;
+            pointer-events: auto;
+            display: none;
+            font-size: 15px;
+            line-height: 1.65;
+            position: relative;
+        }
+
+        #speaker-name {
+            font-size: 17px; font-weight: bold; color: #64b5f6;
+            margin-bottom: 6px; text-shadow: 1px 1px 2px black;
+        }
+
+        #text-content { color: #fff; margin-bottom: 8px; min-height: 48px; white-space: pre-wrap; }
+
+        #choices-area { display: flex; gap: 8px; flex-wrap: wrap; }
+
+        .choice-btn {
+            background: #2a2a2e; color: #ddd; border: 1px solid #666;
+            padding: 7px 13px; font-size: 13.5px; cursor: pointer;
+            border-radius: 4px; transition: background 0.15s;
+            line-height: 1.4; text-align: left;
+        }
+        .choice-btn:hover { background: #4a4a52; border-color: #999; color: #fff; }
+
+        #next-indicator {
+            position: absolute; bottom: 6px; right: 20px;
+            color: #aaa; font-size: 14px; display: none;
+            animation: bob 0.9s infinite;
+        }
+        @keyframes bob { 0%,100%{transform:translateY(0);} 50%{transform:translateY(4px);} }
+
+        #status-bar {
+            position: absolute; top: 10px; right: 10px;
+            background: rgba(0,0,0,0.65); padding: 6px 14px;
+            border-radius: 20px; display: none; gap: 14px;
+            font-size: 12px; pointer-events: auto; align-items: center;
+        }
+        .status-item { display: flex; align-items: center; gap: 6px; }
+        .bar-frame { width: 90px; height: 9px; background: #333; border: 1px solid #777; }
+        .bar-val { height: 100%; transition: width 0.5s; }
+
+        #turn-box { color: #ef9a9a; font-weight: bold; display: none; }
+
+        #loading {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: #000; color: #fff;
+            display: flex; justify-content: center; align-items: center; z-index: 100;
+        }
+
+        #overlay-click {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            cursor: pointer; z-index: 50; display: none;
+        }
+
+        #mute-btn {
+            position: absolute; top: 10px; left: 10px;
+            background: rgba(0,0,0,0.5); color: white; border: 1px solid #777;
+            padding: 5px 10px; cursor: pointer; z-index: 60; font-size: 12px;
+            pointer-events: auto;
+        }
+
+        /* ---- シナリオ選択 ---- */
+        #select-screen {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(5,8,14,0.93); z-index: 70; display: none;
+            box-sizing: border-box; padding: 26px 60px; overflow-y: auto;
+        }
+        #select-screen h1 { font-size: 22px; color: #eceff1; margin: 0 0 4px; letter-spacing: 2px; }
+        #select-screen .sub { color: #90a4ae; font-size: 12px; margin-bottom: 16px; }
+        .scn-card {
+            background: #14181f; border: 1px solid #37414f; border-radius: 6px;
+            padding: 10px 16px; margin-bottom: 9px; cursor: pointer;
+            transition: border-color .15s, background .15s;
+        }
+        .scn-card:hover { border-color: #64b5f6; background: #1b2230; }
+        .scn-card .row1 { display: flex; justify-content: space-between; align-items: baseline; }
+        .scn-card .t { font-size: 16px; font-weight: bold; color: #e3f2fd; }
+        .scn-card .diff { color: #ffb74d; font-size: 12px; letter-spacing: 2px; }
+        .scn-card .row2 { display: flex; justify-content: space-between; margin-top: 3px; }
+        .scn-card .desc { color: #b0bec5; font-size: 12.5px; }
+        .scn-card .theme { color: #80cbc4; font-size: 11.5px; }
+        .scn-card .clear { color: #a5d6a7; font-size: 12px; font-weight: bold; margin-left: 8px; }
+
+        /* ---- 手がかりパネル・振り返り ---- */
+        .panel {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(5,8,14,0.95); z-index: 80; display: none;
+            box-sizing: border-box; padding: 24px 56px; overflow-y: auto;
+            font-size: 14px; line-height: 1.7;
+        }
+        .panel h2 { color: #eceff1; font-size: 19px; margin: 0 0 12px; }
+        .panel .close-btn {
+            background: #37474f; color: #fff; border: 1px solid #78909c;
+            padding: 8px 22px; cursor: pointer; border-radius: 4px; font-size: 14px;
+            margin-top: 16px;
+        }
+        .panel .close-btn:hover { background: #546e7a; }
+
+
+        .dbf-summary {
+            background: #14181f; border: 1px solid #37414f; border-radius: 6px;
+            padding: 10px 16px; margin-bottom: 14px; color: #cfd8dc; font-size: 13.5px;
+        }
+        .dbf-entry {
+            border-left: 3px solid #555; padding: 5px 12px; margin-bottom: 9px;
+            background: rgba(255,255,255,0.03);
+        }
+        .dbf-entry.good { border-left-color: #66bb6a; }
+        .dbf-entry.bad  { border-left-color: #ef5350; }
+        .dbf-entry .tag {
+            display: inline-block; font-size: 11px; padding: 1px 8px; border-radius: 9px;
+            margin-right: 8px; background: #444; color: #ccc; vertical-align: middle;
+        }
+        .dbf-entry.good .tag { background: #2e5232; color: #c8e6c9; }
+        .dbf-entry.bad .tag  { background: #5c2727; color: #ffcdd2; }
+        .dbf-entry .ct { color: #e0e0e0; font-size: 13.5px; }
+        .dbf-entry .cm { color: #9fb4c8; font-size: 12.5px; margin-top: 3px; }
+        .dbf-lesson {
+            background: #10231d; border: 1px solid #2e5f52; border-radius: 6px;
+            padding: 12px 16px; margin-top: 14px; color: #b2dfdb; font-size: 13.5px;
+        }
+        .dbf-lesson b { color: #80cbc4; }
+
+        /* 3ステージプロトコル図 */
+        .pd-wrap { margin: 14px 0 4px; }
+        .pd-stage {
+            background: #111c26; border: 1px solid #3a5568; border-radius: 6px;
+            padding: 8px 14px; font-size: 12.5px; color: #cfd8dc; line-height: 1.6;
+        }
+        .pd-stage b { color: #90caf9; font-size: 13.5px; }
+        .pd-stage.s2 b { color: #80cbc4; }
+        .pd-stage.s3 b { color: #ffcc80; }
+        .pd-arrow { text-align: center; color: #607d8b; font-size: 13px; line-height: 1.1; margin: 2px 0; }
+        .pd-cap { color: #78909c; font-size: 11px; margin-top: 6px; }
+        .pd-core {
+            background: #26211a; border: 1px solid #6d5b33; border-radius: 6px;
+            padding: 9px 14px; margin-top: 8px; color: #ffe082; font-size: 13px; line-height: 1.6;
+        }
+        .dbf-refs { margin-top: 12px; color: #90a4ae; font-size: 11.5px; line-height: 1.6; }
+        .dbf-refs b { color: #b0bec5; font-size: 12px; }
+        .rank-badge {
+            display: inline-block; font-size: 26px; font-weight: bold; margin-right: 10px;
+            vertical-align: middle;
+        }
+        .rank-A { color: #ffd54f; } .rank-B { color: #90caf9; }
+        .rank-C { color: #bdbdbd; } .rank-F { color: #ef5350; }
+    </style>
+</head>
+<body>
+
+<div id="game-wrapper">
+    <canvas id="gameCanvas" width="800" height="600"></canvas>
+
+    <button id="mute-btn" onclick="AudioSys.toggleMute()">🔊 音: ON</button>
+
+    <div id="ui-layer">
+        <div id="status-bar">
+            <div class="status-item">
+                信頼
+                <div class="bar-frame"><div id="bar-trust" class="bar-val" style="width:50%; background:#4caf50;"></div></div>
+            </div>
+            <div id="turn-box">残り会話 <span id="turn-num"></span></div>
+        </div>
+
+        <div id="message-window">
+            <div id="speaker-name"></div>
+            <div id="text-content"></div>
+            <div id="choices-area"></div>
+            <div id="next-indicator">▼</div>
+        </div>
+    </div>
+
+    <div id="select-screen">
+        <h1>救急外来の決断　<span style="font-size:13px;color:#78909c;">ACP Training Edition</span></h1>
+        <div class="sub">シナリオを選んでください。正解の道はひとつではありません。会話の結果から学んでください。</div>
+        <div id="scn-list"></div>
+        <div class="sub" style="margin-top:14px;">※ 立ち絵画像が用意されていない登場人物は影絵で表示されます。</div>
+    </div>
+
+    <div id="debrief" class="panel">
+        <div id="dbf-body"></div>
+        <button class="close-btn" onclick="Game.backToTitle()">シナリオ選択に戻る</button>
+    </div>
+
+    <div id="overlay-click" onclick="Game.handleOverlayClick()"></div>
+    <div id="loading">読み込んでいます...</div>
+</div>
+
+<div id="rotate-hint">
+    <div class="icon">📱</div>
+    <div>画面を横向きにしてください</div>
+    <div class="sub">このゲームは横画面でプレイできます</div>
+</div>
+
+<script src="scenarios5.js"></script>
+<script>
+    // ============ 行動類型タグ ============
+    const TAGMETA = {
+        // 失敗類型
+        marunage:  { label: '丸投げ',        type: 'bad' },
+        conflict:  { label: '家族と対立',    type: 'bad' },
+        ignore:    { label: '傾聴しない',    type: 'bad' },
+        explode:   { label: '感情をぶつける', type: 'bad' },
+        info_dump: { label: '情報過多',      type: 'bad' },
+        inducement:{ label: '価値観抜きの誘導', type: 'bad' },
+        false_hope:{ label: '見せかけの安心', type: 'bad' },
+        hayagaten: { label: '早合点',        type: 'bad' },
+        abrupt:    { label: '段階の飛ばし',  type: 'bad' },
+        oshitsuke: { label: '価値観の押し付け', type: 'bad' },
+        // 有効スキル
+        silence:   { label: '沈黙',          type: 'good' },
+        nurse:     { label: '感情への対応',  type: 'good' },
+        episode:   { label: 'エピソード想起', type: 'good' },
+        reframe:   { label: '視点の転換',    type: 'good' },
+        propose:   { label: '価値観に基づく提案', type: 'good' },
+        values:    { label: '価値観の探索',  type: 'good' },
+        include:   { label: '対話に巻き込む', type: 'good' },
+        symptom:   { label: '症状緩和の提案', type: 'good' },
+        honest:    { label: '率直な情報共有', type: 'good' },
+        step:      { label: '段階を踏んだ告知', type: 'good' },
+        reflect:   { label: '共感的な反復',  type: 'good' },
+        neutral:   { label: '中立',          type: 'neutral' }
+    };
+
+    // ============ 3ステージプロトコル図（振り返りで毎回表示） ============
+    const PROTOCOL_DIAGRAM =
+        '<div class="pd-wrap">' +
+        '<div class="pd-stage"><b>1st stage：病状の説明</b><br>' +
+        '・短く率直に伝える（2分サマリー）。専門用語を避ける<br>' +
+        '・予後は時間の単位で共有し、不確実性も隠さない<br>' +
+        '・感情への対応（NURSE）。質問には短く答える</div>' +
+        '<div class="pd-arrow">▼</div>' +
+        '<div class="pd-stage s2"><b>2nd stage：治療ゴールの設定</b>（患者側の情報がメイン）<br>' +
+        '・価値観を探る質問：「一番気がかりなことは？」「大切にしていたことは？」「生きがいは？」「どんなお仕事を／どんな性格の方でしたか？」「以前に話し合ったことは？」<br>' +
+        '・ゴールの大分類：①フルコース（生存を延ばす）　②Withhold（今の治療は続けるが、これ以上の侵襲は追加しない）　③withdraw／完全緩和（延命治療を撤退し、苦痛を取ることを最大の目標にする）</div>' +
+        '<div class="pd-arrow">▼</div>' +
+        '<div class="pd-stage s3"><b>3rd stage：治療オプションの相談</b>（医療者側がリードする）<br>' +
+        '・一つ一つの医療行為を benefit と burden で評価する<br>' +
+        '・個々の治療について許可を求めない（×「心臓マッサージはどうしますか？」）<br>' +
+        '・ゴールに沿った治療をこちらから提案する（「○○は続けます。○○はしない方がいいと思います」）<br>' +
+        '・状況に応じて Time-Limited Trial を考える</div>' +
+        '<div class="pd-cap">図：3ステージプロトコル（中川俊一『米国緩和ケア専門医が教える あなたのACPはなぜうまくいかないのか？』メジカルビュー社, 2024 をもとに簡略化）</div>' +
+        '<div class="pd-core">家族の「できることは全部やってください」＝「<b>本人のためになることを全部</b>」という目標の表明。<br>' +
+        'Procedure-oriented から Goal-oriented へ——<b>目標を決めてから、手段を選ぶ。</b></div>' +
+        '</div>';
+
+    // ============ オーディオ ============
+    const AudioSys = {
+        ctx: null, isMuted: false, heartbeatTimer: null, bgm: null, bgmWanted: false,
+
+        init: function() {
+            window.AudioContext = window.AudioContext || window.webkitAudioContext;
+            try { this.ctx = new AudioContext(); } catch(e) {}
+            // BGMは<audio>要素で読み込む（ローカルのfile://でも再生できる。fetchは不可）
+            try {
+                this.bgm = new Audio('bgm.mp3');
+                this.bgm.loop = true;
+                this.bgm.volume = 0.4;
+                this.bgm.preload = 'auto';
+            } catch(e) { this.bgm = null; }
+        },
+
+        toggleMute: function() {
+            this.isMuted = !this.isMuted;
+            const btn = document.getElementById('mute-btn');
+            if (this.isMuted) {
+                if (this.ctx) this.ctx.suspend();
+                if (this.bgm) this.bgm.pause();
+                btn.innerText = "🔇 音: OFF";
+            } else {
+                if (this.ctx) this.ctx.resume();
+                btn.innerText = "🔊 音: ON";
+                if (this.bgmWanted && this.bgm) this.bgm.play().catch(()=>{});
+            }
+        },
+
+        // タイトル・エンディング用のBGM（bgm.mp3）
+        playBGM: function() {
+            this.bgmWanted = true;
+            this.stopHeartbeat();
+            if (this.isMuted || !this.bgm) return;
+            this.bgm.play().catch(()=>{});   // 既に再生中なら無害
+        },
+
+        stopBGM: function() {
+            this.bgmWanted = false;
+            if (this.bgm) { try { this.bgm.pause(); this.bgm.currentTime = 0; } catch(e){} }
+        },
+
+        stopHeartbeat: function() {
+            if (this.heartbeatTimer) { clearTimeout(this.heartbeatTimer); this.heartbeatTimer = null; }
+        },
+
+        // シナリオ中の心拍音（信頼度が下がるほど速くなる）。BGMは止める。
+        startHeartbeat: function() {
+            this.stopBGM();
+            this.stopHeartbeat();
+            const loop = () => {
+                if (!this.isMuted && this.ctx) {
+                    const beat = (delay) => setTimeout(() => {
+                        if (this.isMuted) return;
+                        const osc = this.ctx.createOscillator(); const g = this.ctx.createGain();
+                        osc.type = 'sine'; osc.frequency.setValueAtTime(70, this.ctx.currentTime);
+                        g.gain.setValueAtTime(0.09, this.ctx.currentTime);
+                        g.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.13);
+                        osc.connect(g); g.connect(this.ctx.destination);
+                        osc.start(); osc.stop(this.ctx.currentTime + 0.18);
+                    }, delay);
+                    beat(0); beat(160);
+                }
+                const trust = (window.State && State.active) ? State.trust : 60;
+                const interval = trust < 25 ? 620 : trust < 50 ? 850 : 1150;
+                this.heartbeatTimer = setTimeout(loop, interval);
+            };
+            loop();
+        },
+
+        playMelody: function(type) {
+            if (!this.ctx || this.isMuted) return;
+            this.ctx.resume();
+            const now = this.ctx.currentTime;
+            const playNote = (freq, time, dur) => {
+                const osc = this.ctx.createOscillator(); const g = this.ctx.createGain();
+                osc.type = type === 'gameover' ? 'sawtooth' : 'sine';
+                osc.frequency.setValueAtTime(freq, time);
+                g.gain.setValueAtTime(0.09, time);
+                g.gain.linearRampToValueAtTime(0, time + dur);
+                osc.connect(g); g.connect(this.ctx.destination);
+                osc.start(time); osc.stop(time + dur);
+            };
+            if (type === 'levelup') {
+                playNote(523.25, now, 0.1); playNote(659.25, now+0.1, 0.1);
+                playNote(783.99, now+0.2, 0.1); playNote(1046.50, now+0.3, 0.6);
+            } else if (type === 'gameover') {
+                playNote(349.23, now, 0.4); playNote(329.63, now+0.4, 0.4);
+                playNote(311.13, now+0.8, 0.4); playNote(293.66, now+1.2, 1.5);
+            } else if (type === 'good') {
+                playNote(880, now, 0.1); playNote(1320, now+0.1, 0.25);
+            } else if (type === 'bad') {
+                playNote(150, now, 0.35);
+            } else if (type === 'clue') {
+                playNote(1046.5, now, 0.08); playNote(1568, now+0.09, 0.3);
+            } else { playNote(1000, now, 0.05); }
+        }
+    };
+
+    // ============ アセット ============
+    const Assets = {
+        images: {}, missing: {},
+        // 全シナリオから必要ファイルを収集して読み込む
+        loadAll: function(onComplete) {
+            const files = { title: 'title.png', gameover: 'gameover.png', bg: 'bg.png',
+                            doc_norm: '研修医通常.png', doc_sad: '研修医落ち込み.png' };
+            SCENARIOS.forEach(s => {
+                if (s.introImg) files['intro_' + s.id] = s.introImg;
+                Object.keys(s.chars || {}).forEach(ck => {
+                    const ch = s.chars[ck];
+                    Object.keys(ch.imgs || {}).forEach(mood => {
+                        files[ck + '_' + mood + '@' + s.id] = ch.imgs[mood];
+                    });
+                });
+            });
+            const keys = Object.keys(files);
+            let loaded = 0; const total = keys.length;
+            if (total === 0) { onComplete(); return; }
+            keys.forEach(key => {
+                const img = new Image(); img.src = files[key];
+                img.onload = () => { loaded++; if(loaded===total)onComplete(); };
+                img.onerror = () => { this.missing[key] = true; loaded++; if(loaded===total)onComplete(); };
+                this.images[key] = img;
+            });
+        },
+        get: function(key) {
+            if (this.missing[key]) return null;
+            const img = this.images[key];
+            return (img && img.complete && img.naturalWidth > 0) ? img : null;
+        }
+    };
+
+    // ============ 状態 ============
+    const State = {
+        scene: 'title',      // title / select / game / gameover / ending
+        scn: null,           // 現在のシナリオオブジェクト
+        nodeId: null,
+        trust: 50,
+        clues: [],
+        flags: [],
+        log: [],             // {t, tag, d}
+        chosen: {},          // once選択肢の消化記録
+        turnsLeft: null,
+        active: false,
+        docFace: 'norm',
+        fam: null,           // [charKey, mood]
+
+        reset: function(scn) {
+            this.scn = scn; this.trust = 50; this.clues = []; this.flags = [];
+            this.log = []; this.chosen = {}; this.docFace = 'norm'; this.fam = null;
+            this.turnsLeft = scn.turnLimit || null;
+            this.active = true;
+        },
+        hasClue: function(c) { return this.clues.indexOf(c) >= 0; },
+        hasFlag: function(f) { return this.flags.indexOf(f) >= 0; }
+    };
+
+    // ============ 描画 ============
+    const UI = {
+        typeTimer: null, typing: false, fullText: '', typePos: 0, pendingNode: null,
+
+        draw: function() {
+            const ctx = document.getElementById('gameCanvas').getContext('2d');
+            ctx.clearRect(0, 0, 800, 600);
+
+            if (State.scene === 'title' || State.scene === 'select') {
+                const t = Assets.get('title');
+                if (t) ctx.drawImage(t, 0, 0, 800, 600);
+                else { ctx.fillStyle='#000'; ctx.fillRect(0,0,800,600); ctx.fillStyle='#fff'; ctx.font='28px sans-serif'; ctx.fillText('救急外来の決断', 300, 290); }
+                if (State.scene === 'title') {
+                    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+                    ctx.font = '16px sans-serif';
+                    ctx.fillText('クリックしてシナリオ選択へ', 315, 555);
+                }
+                return;
+            }
+            if (State.scene === 'gameover') {
+                const g = Assets.get('gameover');
+                if (g) ctx.drawImage(g, 0, 0, 800, 600);
+                else { ctx.fillStyle='#000'; ctx.fillRect(0,0,800,600); ctx.fillStyle='red'; ctx.font='40px sans-serif'; ctx.fillText('GAME OVER', 290, 300); }
+                ctx.fillStyle = 'rgba(255,255,255,0.75)';
+                ctx.font = '14px sans-serif';
+                ctx.fillText('クリックして振り返りへ', 335, 560);
+                return;
+            }
+
+            // ゲーム画面
+            const bg = Assets.get('bg');
+            if (bg) ctx.drawImage(bg, 0, 0, 800, 600);
+            else { ctx.fillStyle = '#1a1d24'; ctx.fillRect(0,0,800,600); }
+
+            const node = State.scn ? State.scn.nodes[State.nodeId] : null;
+
+            // イントロ画像（症例提示など）
+            if (node && node.showIntroImg) {
+                const p = Assets.get('intro_' + State.scn.id);
+                if (p) { const w = 400; const h = (p.height/p.width)*w; ctx.drawImage(p, 200, 90, w, h); }
+                return;
+            }
+
+            // 研修医（左）
+            const docImg = Assets.get(State.docFace === 'sad' ? 'doc_sad' : 'doc_norm');
+            if (docImg) { const h = 550; const w = (docImg.width/docImg.height)*h; ctx.drawImage(docImg, -150, 50, w, h); }
+
+            // 相手（右）：画像があれば画像、なければ影絵
+            if (State.fam) {
+                const ck = State.fam[0], mood = State.fam[1];
+                const ch = State.scn.chars[ck];
+                const img = Assets.get(ck + '_' + mood + '@' + State.scn.id) || Assets.get(ck + '_norm@' + State.scn.id);
+                if (img) {
+                    const h = 550; const w = (img.width/img.height)*h;
+                    ctx.drawImage(img, 800 - w + 150, 50, w, h);
+                } else if (ch) {
+                    this.drawSilhouette(ctx, 590, ch);
+                }
+            }
+        },
+
+        drawSilhouette: function(ctx, cx, ch) {
+            ctx.save();
+            ctx.globalAlpha = 0.88;
+            ctx.fillStyle = ch.color || '#2c3540';
+            // 頭
+            ctx.beginPath(); ctx.arc(cx, 190, 52, 0, Math.PI*2); ctx.fill();
+            // 肩〜胴
+            ctx.beginPath();
+            ctx.moveTo(cx-115, 430);
+            ctx.bezierCurveTo(cx-110, 265, cx-70, 245, cx, 245);
+            ctx.bezierCurveTo(cx+70, 245, cx+110, 265, cx+115, 430);
+            ctx.closePath(); ctx.fill();
+            ctx.globalAlpha = 0.9;
+            ctx.fillStyle = 'rgba(230,235,240,0.85)';
+            ctx.font = '13px sans-serif'; ctx.textAlign = 'center';
+            ctx.fillText(ch.name, cx, 455);
+            ctx.textAlign = 'left';
+            ctx.restore();
+        },
+
+        // ---- テキスト表示（タイプライター） ----
+        showNode: function(node) {
+            this.pendingNode = node;
+            const win = document.getElementById('message-window');
+            win.style.display = 'block';
+            document.getElementById('next-indicator').style.display = 'none';
+            const spEl = document.getElementById('speaker-name');
+            let sp = node.sp || '';
+            if (State.scn.chars && State.scn.chars[sp]) sp = State.scn.chars[sp].name;
+            spEl.innerText = sp;
+            spEl.style.display = sp ? 'block' : 'none';
+            document.getElementById('choices-area').innerHTML = '';
+
+            this.fullText = node.text || '';
+            this.typePos = 0;
+            this.typing = true;
+            const tc = document.getElementById('text-content');
+            tc.innerText = '';
+            clearInterval(this.typeTimer);
+            this.typeTimer = setInterval(() => {
+                this.typePos += 1;
+                tc.innerText = this.fullText.slice(0, this.typePos);
+                if (this.typePos >= this.fullText.length) this.finishTyping();
+            }, 24);
+        },
+
+        finishTyping: function() {
+            clearInterval(this.typeTimer);
+            this.typing = false;
+            document.getElementById('text-content').innerText = this.fullText;
+            const node = this.pendingNode;
+            if (!node) return;
+            if (node.choices && node.choices.length) {
+                this.renderChoices(node);
+            } else if (node.next || node.nextIf || node.ending || node.gotoGameOver) {
+                document.getElementById('next-indicator').style.display = 'block';
+            }
+        },
+
+        renderChoices: function(node) {
+            const cDiv = document.getElementById('choices-area');
+            cDiv.innerHTML = '';
+            const visible = node.choices.filter((c, i) => {
+                if (c.once && State.chosen[State.nodeId + '#' + i]) return false;
+                return Game.condOk(c.cond);
+            });
+            visible.forEach(c => {
+                const idx = node.choices.indexOf(c);
+                const btn = document.createElement('button');
+                btn.className = 'choice-btn';
+                btn.innerText = c.t;
+                btn.onclick = (e) => { e.stopPropagation(); Game.onChoice(node, c, idx); };
+                cDiv.appendChild(btn);
+            });
+        },
+
+        updateHUD: function() {
+            const bt = document.getElementById('bar-trust');
+            bt.style.width = State.trust + '%';
+            bt.style.backgroundColor = State.trust < 30 ? '#f44336' : State.trust < 55 ? '#ffb74d' : '#4caf50';
+            const tb = document.getElementById('turn-box');
+            if (State.turnsLeft !== null) {
+                tb.style.display = 'block';
+                document.getElementById('turn-num').innerText = State.turnsLeft;
+                tb.style.color = State.turnsLeft <= 2 ? '#ef5350' : '#ef9a9a';
+            } else tb.style.display = 'none';
+        },
+
+        // ---- シナリオ選択 ----
+        showSelect: function() {
+            State.scene = 'select';
+            this.draw();
+            const listEl = document.getElementById('scn-list');
+            const clears = Game.loadClears();
+            listEl.innerHTML = '';
+            SCENARIOS.forEach(s => {
+                const card = document.createElement('div');
+                card.className = 'scn-card';
+                const stars = '★'.repeat(s.difficulty) + '☆'.repeat(3 - s.difficulty);
+                const best = clears[s.id] ? '<span class="clear">クリア済 [' + clears[s.id] + ']</span>' : '';
+                card.innerHTML =
+                    '<div class="row1"><span class="t">' + s.title + best + '</span><span class="diff">' + stars + '</span></div>' +
+                    '<div class="row2"><span class="desc">' + s.subtitle + '</span><span class="theme">' + s.theme + '</span></div>';
+                card.onclick = () => Game.startScenario(s.id);
+                listEl.appendChild(card);
+            });
+            document.getElementById('select-screen').style.display = 'block';
+            document.getElementById('overlay-click').style.display = 'none';
+        }
+    };
+
+    // ============ ゲーム制御 ============
+    const Game = {
+        init: function() {
+            AudioSys.init();
+            Assets.loadAll(() => {
+                document.getElementById('loading').style.display = 'none';
+                State.scene = 'title';
+                UI.draw();
+                document.getElementById('overlay-click').style.display = 'block';
+            });
+        },
+
+        loadClears: function() {
+            try { return JSON.parse(localStorage.getItem('acp5_clear') || '{}'); } catch(e) { return {}; }
+        },
+        saveClear: function(id, rank) {
+            const order = { A: 3, B: 2, C: 1, F: 0 };
+            const c = this.loadClears();
+            if (!c[id] || order[rank] > order[c[id]]) { c[id] = rank; }
+            try { localStorage.setItem('acp5_clear', JSON.stringify(c)); } catch(e) {}
+        },
+
+        startScenario: function(id) {
+            const scn = SCENARIOS.find(s => s.id === id);
+            if (!scn) return;
+            document.getElementById('select-screen').style.display = 'none';
+            State.reset(scn);
+            State.scene = 'game';
+            document.getElementById('status-bar').style.display = 'flex';
+            AudioSys.startHeartbeat();   // シナリオ中は心拍音
+            UI.updateHUD();
+            this.gotoNode(scn.start);
+        },
+
+        condOk: function(cond) {
+            if (!cond) return true;
+            if (cond.minClues !== undefined && State.clues.length < cond.minClues) return false;
+            if (cond.maxClues !== undefined && State.clues.length > cond.maxClues) return false;
+            if (cond.clue && !State.hasClue(cond.clue)) return false;
+            if (cond.notClue && State.hasClue(cond.notClue)) return false;
+            if (cond.flag && !State.hasFlag(cond.flag)) return false;
+            if (cond.notFlag && State.hasFlag(cond.notFlag)) return false;
+            return true;
+        },
+
+        resolveNextIf: function(arr) {
+            for (const e of arr) { if (this.condOk(e.cond)) return e.next; }
+            return arr[arr.length - 1].next;
+        },
+
+        applyFx: function(fx) {
+            if (!fx) return;
+            let sfx = null;
+            if (fx.trust) {
+                State.trust = Math.min(100, Math.max(0, State.trust + fx.trust));
+                sfx = fx.trust > 0 ? 'good' : 'bad';
+            }
+            const clueList = fx.clues || (fx.clue ? [fx.clue] : []);
+            clueList.forEach(cl => {
+                if (!State.hasClue(cl)) { State.clues.push(cl); sfx = 'clue'; }
+            });
+            if (fx.flag && !State.hasFlag(fx.flag)) State.flags.push(fx.flag);
+            if (sfx) AudioSys.playMelody(sfx);
+            UI.updateHUD();
+        },
+
+        gotoNode: function(id) {
+            const node = State.scn.nodes[id];
+            if (!node) { console.error('missing node: ' + id); return; }
+            State.nodeId = id;
+            if (node.doc) State.docFace = node.doc;
+            if (node.fam !== undefined) State.fam = node.fam;
+            this.applyFx(node.fx);
+
+            if (State.trust <= 0 && !node.ending) { this.startGameOverFade(); return; }
+
+            if (node.ending) {
+                this.saveClear(State.scn.id, node.ending.rank);
+                AudioSys.stopHeartbeat();
+                AudioSys.playMelody(node.ending.rank === 'A' ? 'levelup' : node.ending.rank === 'F' ? 'gameover' : 'good');
+                AudioSys.playBGM();   // エンディングはBGM
+                State.endingNode = node;
+                document.getElementById('status-bar').style.display = 'none';
+            }
+            UI.draw();
+            UI.showNode(node);
+        },
+
+        onChoice: function(node, c, idx) {
+            if (c.once) State.chosen[State.nodeId + '#' + idx] = true;
+            State.log.push({ t: c.t, tag: c.fx && c.fx.tag ? c.fx.tag : 'neutral', d: c.d || '' });
+            this.applyFx(c.fx);
+            if (c.fx && !c.fx.trust && !c.fx.clue) AudioSys.playMelody('click');
+
+            if (State.turnsLeft !== null) {
+                State.turnsLeft -= (c.cost !== undefined ? c.cost : 1);
+                UI.updateHUD();
+                if (State.turnsLeft <= 0 && State.scn.timeoutNode && !this.isEndingTarget(node, c)) {
+                    this.gotoNode(State.scn.timeoutNode);
+                    return;
+                }
+            }
+            if (State.trust <= 0) { this.startGameOverFade(); return; }
+
+            const next = c.nextIf ? this.resolveNextIf(c.nextIf) : c.next;
+            this.gotoNode(next);
+        },
+
+        isEndingTarget: function(node, c) {
+            const nid = c.nextIf ? this.resolveNextIf(c.nextIf) : c.next;
+            const n = State.scn.nodes[nid];
+            return n && !!n.ending;
+        },
+
+        // メッセージウィンドウのクリック（タイプ送り／次へ）
+        onWindowClick: function() {
+            if (State.scene !== 'game' && State.scene !== 'ending') return;
+            if (UI.typing) { UI.finishTyping(); return; }
+            const node = State.scn.nodes[State.nodeId];
+            if (!node) return;
+            if (node.choices && node.choices.length) return;
+            if (node.ending) { this.showDebrief(node.ending); return; }
+            if (node.gotoGameOver) { this.startGameOverFade(); return; }
+            if (node.nextIf) { this.gotoNode(this.resolveNextIf(node.nextIf)); return; }
+            if (node.next) { this.gotoNode(node.next); return; }
+        },
+
+        // ---- ゲームオーバー ----
+        fadeStartTime: 0, fadeDuration: 2000,
+
+        startGameOverFade: function() {
+            State.active = false;
+            AudioSys.stopHeartbeat();   // 心拍音を即座に止める（フェード完了を待たない）
+            document.getElementById('message-window').style.display = 'none';
+            document.getElementById('status-bar').style.display = 'none';
+            this.fadeStartTime = performance.now();
+            this.loopFade();
+        },
+
+        loopFade: function() {
+            const elapsed = performance.now() - this.fadeStartTime;
+            let progress = Math.min(1, elapsed / this.fadeDuration);
+            UI.draw();
+            const ctx = document.getElementById('gameCanvas').getContext('2d');
+            ctx.fillStyle = 'rgba(0, 0, 0, ' + progress + ')';
+            ctx.fillRect(0, 0, 800, 600);
+            if (progress < 1) requestAnimationFrame(() => this.loopFade());
+            else {
+                State.scene = 'gameover';
+                AudioSys.stopHeartbeat();
+                AudioSys.playMelody('gameover');
+                UI.draw();
+                document.getElementById('overlay-click').style.display = 'block';
+            }
+        },
+
+        // ---- 振り返り ----
+        showDebrief: function(ending) {
+            document.getElementById('message-window').style.display = 'none';
+            AudioSys.playBGM();   // 振り返り（ゲームオーバー含む）はBGM
+            const scn = State.scn;
+            let html = '<h2><span class="rank-badge rank-' + ending.rank + '">' + ending.rank + '</span>' +
+                       scn.title + ' ─ 振り返り</h2>';
+            html += '<div class="dbf-summary"><b>' + ending.title + '</b></div>';
+
+            html += '<div style="color:#90a4ae;font-size:12.5px;margin-bottom:8px;">あなたの会話の軌跡（<span style="color:#a5d6a7">緑=有効に働いた</span> / <span style="color:#ef9a9a">赤=失敗の類型</span>）</div>';
+            State.log.forEach(e => {
+                const meta = TAGMETA[e.tag] || TAGMETA.neutral;
+                html += '<div class="dbf-entry ' + meta.type + '">' +
+                        (meta.type !== 'neutral' ? '<span class="tag">' + meta.label + '</span>' : '') +
+                        '<span class="ct">「' + e.t + '」</span>' +
+                        (e.d ? '<div class="cm">' + e.d + '</div>' : '') + '</div>';
+            });
+
+            html += '<div style="color:#90a4ae;font-size:12.5px;margin:16px 0 2px;">【全体の振り返り】3ステージプロトコルの流れに沿えていたか、確認しよう</div>';
+            html += PROTOCOL_DIAGRAM;
+
+            html += '<div class="dbf-lesson"><b>【上級医より】</b><br>' + ending.lesson + '</div>';
+
+            if (scn.refs && scn.refs.length) {
+                html += '<div class="dbf-refs"><b>参考文献</b><br>' +
+                        scn.refs.map((r, i) => (i + 1) + '. ' + r).join('<br>') + '</div>';
+            }
+
+            document.getElementById('dbf-body').innerHTML = html;
+            document.getElementById('debrief').style.display = 'block';
+            document.getElementById('debrief').scrollTop = 0;
+        },
+
+        backToTitle: function() {
+            document.getElementById('debrief').style.display = 'none';
+            State.active = false;
+            State.scn = null;
+            AudioSys.playBGM();   // 選択画面（メニュー）はBGM
+            UI.showSelect();
+        },
+
+        handleOverlayClick: function() {
+            if (State.scene === 'title') {
+                if (AudioSys.ctx) AudioSys.ctx.resume();
+                AudioSys.playBGM();   // タイトル→選択画面でBGM開始（最初のクリックが再生のきっかけ）
+                document.getElementById('overlay-click').style.display = 'none';
+                UI.showSelect();
+            } else if (State.scene === 'gameover') {
+                document.getElementById('overlay-click').style.display = 'none';
+                // ゲームオーバーでも必ず振り返りを見せる（失敗こそ教材）
+                this.showDebrief({
+                    rank: 'F',
+                    title: '信頼を失い、対話が続けられなくなった',
+                    lesson: (State.scn.failLesson || '') +
+                        '<br><br>失敗は最良の教材です。赤いタグの選択がなぜ信頼を削ったのか、上のログで確認してから再挑戦してください。'
+                });
+            }
+        }
+    };
+
+    document.getElementById('message-window').addEventListener('click', () => Game.onWindowClick());
+    document.getElementById('gameCanvas').addEventListener('click', () => Game.onWindowClick());
+
+    // 画面サイズにフィット（アスペクト比4:3を保って拡大縮小）
+    function fitStage() {
+        const s = Math.min(window.innerWidth / 800, window.innerHeight / 600, 1);
+        const wrap = document.getElementById('game-wrapper');
+        if (wrap) wrap.style.transform = 'scale(' + s + ')';
+        const portrait = window.innerHeight > window.innerWidth && window.innerWidth < 640;
+        const rh = document.getElementById('rotate-hint');
+        if (rh) rh.style.display = portrait ? 'flex' : 'none';
+    }
+    window.addEventListener('resize', fitStage);
+    window.addEventListener('orientationchange', function () { setTimeout(fitStage, 120); });
+
+    window.onload = function() { Game.init(); fitStage(); };
+</script>
+</body>
+</html>
